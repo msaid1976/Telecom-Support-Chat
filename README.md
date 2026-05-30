@@ -1,14 +1,15 @@
 # Telecom Support Chat
 
-A Retrieval-Augmented Generation (RAG) customer care chatbot for telecom support. It answers questions about mobile connectivity, billing, SIM issues, roaming, and account problems by retrieving relevant context from FAQs, resolved tickets, and a telecom guide.
+Telecom Support Chat is a Retrieval-Augmented Generation (RAG) customer care assistant for telecom support. It answers customer questions about mobile data, signal problems, billing, SIM issues, roaming, account access, and device support by retrieving relevant context from local knowledge sources before calling the LLM.
 
-## Features
+## What It Does
 
-- Streamlit web chat and CLI chat.
-- Optional conversation memory, default ON.
-- Source citations in answers, using FAQ IDs, ticket IDs, or guide page/chunk labels.
-- Confidence fallback: if retrieval does not find a strong enough match, the app skips the LLM and tells the customer to call 611.
-- Retrieval evaluation script for ticket top-3 recall.
+- Provides a Streamlit chat app and a CLI chat app.
+- Retrieves support context from FAQs, resolved tickets, and a telecom guide.
+- Lets users turn conversation memory ON or OFF.
+- Adds source citations to answers so users can see whether information came from an FAQ, ticket, or guide page.
+- Uses confidence fallback logic to avoid answering unsupported questions.
+- Includes a small retrieval evaluation script for ticket top-3 recall.
 
 ## Architecture
 
@@ -17,24 +18,27 @@ User question
      |
      v
 Scored Chroma retrieval
-  |-- faq      top 3 from data/faq.csv
-  |-- tickets  top 3 from data/tickets.db
-  |-- guides   top 3 from data/telecom_guide.pdf
+  |-- FAQ entries from data/faq.csv
+  |-- Resolved tickets from data/tickets.db
+  |-- Guide chunks from data/telecom_guide.pdf
      |
      v
-Threshold filter (score <= 1.2)
+Score threshold filter
      |
-     |-- no confident chunks -> canned 611 fallback
-     |
-     v
-Prompt with optional memory + cited context
+     |-- No confident result -> canned 611 fallback
      |
      v
-Qwen3-32B on Groq -> Answer with citations
+Prompt with optional memory and cited context
+     |
+     v
+Qwen3-32B on Groq
+     |
+     v
+Answer with source citations
 ```
 
 **Embedding model:** `sentence-transformers/all-MiniLM-L6-v2`  
-**LLM:** `qwen/qwen3-32b` served by Groq
+**LLM:** `qwen/qwen3-32b` through Groq
 
 ## Project Structure
 
@@ -42,17 +46,17 @@ Qwen3-32B on Groq -> Answer with citations
 11_project_telecom_chatbot/
 |-- app.py              # Streamlit web UI
 |-- main.py             # CLI entry point
-|-- rag_chain.py        # RAG chain, memory, citations, fallback
+|-- rag_chain.py        # RAG chain, memory handling, citations, fallback
 |-- retriever.py        # Scored Chroma retrieval helpers
-|-- eval_retrieval.py   # Ticket top-3 recall evaluator
-|-- ingest_faq.py       # Loads data/faq.csv into Chroma collection 'faq'
-|-- ingest_tickets.py   # Loads data/tickets.db into Chroma collection 'tickets'
-|-- ingest_pdf.py       # Loads data/telecom_guide.pdf into Chroma collection 'guides'
+|-- eval_retrieval.py   # Ticket retrieval quality evaluator
+|-- ingest_faq.py       # Loads data/faq.csv into the faq collection
+|-- ingest_tickets.py   # Loads data/tickets.db into the tickets collection
+|-- ingest_pdf.py       # Loads data/telecom_guide.pdf into the guides collection
 |-- data/
 |   |-- faq.csv
 |   |-- tickets.db
 |   |-- telecom_guide.pdf
-|-- chroma_store/       # Persisted Chroma vector database, ignored by git
+|-- chroma_store/       # Local Chroma database, generated after ingestion
 |-- pyproject.toml
 |-- uv.lock
 |-- .env.example
@@ -60,34 +64,34 @@ Qwen3-32B on Groq -> Answer with citations
 
 ## Setup
 
-Install dependencies with `uv`:
+Install dependencies:
 
 ```bash
 uv sync
 ```
 
-Or with pip:
+Or use pip:
 
 ```bash
 pip install -e .
 ```
 
-Create a `.env` file:
+Create a `.env` file from the sample:
 
 ```bash
 cp .env.example .env
 ```
 
-Fill in the required keys:
+Add your API keys:
 
 ```text
 GROQ_API_KEY=your_groq_api_key_here
 HF_TOKEN=your_huggingface_token_here
 ```
 
-## Ingest Data
+## Build The Vector Store
 
-Run these once to create `chroma_store/`:
+Run the ingestion scripts once:
 
 ```bash
 python ingest_faq.py
@@ -95,39 +99,41 @@ python ingest_tickets.py
 python ingest_pdf.py
 ```
 
-The ingestion scripts resolve paths relative to this project folder, so they also work when launched from the parent course directory.
+These scripts create `chroma_store/`. The paths are resolved relative to this project folder, so the scripts work whether you run them from this directory or from the parent course directory.
 
-## Run The App
-
-Streamlit:
+## Run The Streamlit App
 
 ```bash
 streamlit run app.py
 ```
 
-The sidebar includes:
+The sidebar contains:
 
-- a memory ON/OFF toggle,
-- sample questions,
+- a conversation memory toggle,
+- sample support questions,
 - a clear conversation button.
 
-CLI:
+Memory is ON by default. When memory is OFF, each question is answered independently.
+
+## Run The CLI App
 
 ```bash
 python main.py
 ```
 
-The CLI asks whether to use conversation memory before starting the chat. Press Enter to keep the default ON behavior.
+The CLI asks whether to use conversation memory before the chat starts. Press Enter to keep memory ON.
 
 ## Memory Behavior
 
-When memory is ON, the app sends recent chat history into the prompt while retrieval still uses only the current user question.
+When memory is ON, recent chat messages are included in the prompt so follow-up questions can refer to previous turns.
 
-When memory is OFF, the app answers each question independently.
+Retrieval always uses the current customer question only. This keeps search focused while still allowing the LLM to understand conversation context.
 
-## Citations
+When memory is OFF, the prompt receives no prior conversation history.
 
-Retrieved context is labeled before it reaches the LLM:
+## Source Citations
+
+Retrieved context is labeled before it is sent to the model:
 
 - FAQ: `[FAQ: faq_id=<id>, category=<category>]`
 - Ticket: `[Ticket: <ticket_id>, category=<category>]`
@@ -137,15 +143,21 @@ The system prompt instructs the model to cite factual claims with these labels.
 
 ## Confidence Fallback
 
-The retriever uses `similarity_search_with_score()` for FAQs, tickets, and guide chunks. Results with Chroma distance scores above `1.2` are filtered out.
+The retriever uses `similarity_search_with_score()` across the FAQ, tickets, and guide collections. Results are filtered using `SIMILARITY_THRESHOLD` in `rag_chain.py`.
 
-If no result is at or below the threshold, the LLM is skipped and the app returns:
+Default threshold:
+
+```text
+1.2
+```
+
+If no retrieved result is at or below that score, the LLM is skipped and the app returns:
 
 ```text
 I don't know based on the available support knowledge. Please call 611 for help.
 ```
 
-Tune `SIMILARITY_THRESHOLD` in `rag_chain.py` if evaluation or real usage shows the threshold is too strict or too loose.
+This prevents the assistant from inventing answers for questions outside the support knowledge base.
 
 ## Evaluate Retrieval
 
@@ -155,29 +167,36 @@ Run:
 python eval_retrieval.py
 ```
 
-The script tests 10 hand-crafted questions against expected resolved ticket IDs and reports top-3 recall.
+The evaluator checks 10 hand-crafted customer questions against expected resolved ticket IDs. It reports whether the expected ticket appears in the top 3 ticket results.
 
-Example output:
+Example:
 
 ```text
 Evaluating ticket retrieval top-3 recall
 
-01. PASS expected=TK-001 retrieved=['TK-001', 'TK-008', 'TK-002']
+01. PASS expected=TK-001 retrieved=['TK-001', 'TK-008', 'TK-005']
 ...
 Top-3 recall: 10/10 = 100%
 ```
 
-## GitHub
+## Review And Test Checklist
 
-This project is intended to be published as a private GitHub repository named `Telecom-Support-Chat`.
-
-Recommended steps:
+Before using the app, run:
 
 ```bash
-git init
-git add .
-git commit -m "Build telecom support chat RAG app"
-gh repo create Telecom-Support-Chat --private --source=. --remote=origin --push
+python -m py_compile app.py main.py rag_chain.py retriever.py eval_retrieval.py
+python eval_retrieval.py
 ```
 
-The `.gitignore` excludes `.env`, virtual environments, Python caches, Streamlit secrets, and `chroma_store/`.
+Recommended smoke tests:
+
+- Ask a known support question such as `I was charged for roaming but had a bundle active`.
+- Confirm the answer includes ticket or guide citations.
+- Ask an unrelated question and confirm the 611 fallback appears.
+- Toggle memory OFF in Streamlit and confirm follow-up questions no longer use prior chat context.
+
+## Notes
+
+- `chroma_store/` is generated locally and ignored by git.
+- `.env` is ignored by git and should not be committed.
+- Re-run the matching ingestion script whenever a source file changes.

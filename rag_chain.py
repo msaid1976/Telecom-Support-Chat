@@ -20,9 +20,10 @@ Your job is to help customers resolve technical issues with their mobile service
 Use ONLY the context below to answer the customer's question.
 The context can include FAQ entries, past support tickets, and guide pages.
 
-Cite every factual claim with the source label shown in the context, such as
+Cite every factual claim with the exact source label shown in the context, such as
 [FAQ: faq_id=3, category=billing], [Ticket: TK-004, category=roaming], or
 [Guide: page 2, chunk 5].
+Do not invent or shorten citation labels.
 
 If the context does not contain enough information to answer confidently, say so
 clearly and suggest the customer call 611 or use the MyTelecom app.
@@ -59,8 +60,8 @@ def _format_docs(docs: list[Document]) -> str:
     sections = []
     for doc in docs:
         score = doc.metadata.get("score")
-        score_text = f" | score={score:.4f}" if isinstance(score, float) else ""
-        sections.append(f"[{_citation_label(doc)}{score_text}]\n{doc.page_content}")
+        score_text = f"\nRetrieval score: {score:.4f}" if isinstance(score, float) else ""
+        sections.append(f"[{_citation_label(doc)}]{score_text}\n{doc.page_content}")
     return "\n\n---\n\n".join(sections)
 
 
