@@ -123,6 +123,56 @@ python main.py
 
 The CLI asks whether to use conversation memory before the chat starts. Press Enter to keep memory ON.
 
+## Sample Questions
+
+Use these questions to test the app after building the vector store. They come from `data/faq.csv` and cover the main support categories.
+
+**Data**
+
+- How do I check my current data balance?
+- Why is my mobile internet so slow?
+- How do I set up a personal hotspot?
+
+**Connectivity**
+
+- How do I activate 4G/LTE on my phone?
+- What should I do if I have no signal at home?
+- How do I report a network outage?
+- How do I check if there is a network outage in my area?
+
+**Voice**
+
+- My calls keep dropping. What should I do?
+- How do I enable Wi-Fi calling?
+- What is VoLTE and how do I enable it?
+- How do I block unwanted calls and texts?
+
+**Roaming**
+
+- Why am I unable to make international calls?
+- How do I activate international roaming?
+- What are the roaming charges in the EU?
+
+**SIM**
+
+- How do I replace a lost or stolen SIM card?
+- How long does SIM activation take?
+- Can I keep my number when switching to your network?
+- My phone shows SIM not detected after a restart. What should I do?
+
+**Billing**
+
+- How do I upgrade my plan?
+- When is my bill due?
+- Why is my bill higher than usual?
+- How do I set up autopay?
+- How do I get an itemised bill?
+
+**Device And Account**
+
+- How do I unlock my phone for use on another network?
+- How do I contact customer support?
+
 ## Memory Behavior
 
 When memory is ON, recent chat messages are included in the prompt so follow-up questions can refer to previous turns.
